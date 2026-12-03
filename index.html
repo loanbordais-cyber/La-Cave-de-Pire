@@ -59,11 +59,15 @@ button.q{width:50px;flex:none;padding:6px;font-size:24px;font-weight:700;line-he
 .name{font-size:19px;font-weight:700}
 .res{width:100%;text-align:left;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .res b{font-weight:600}
-.item{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--bd)}
+.item{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
 .item:last-child{border-bottom:0}
 .item .nm{flex:1;font-weight:600}
 .item .n{width:34px;text-align:center;font-size:22px;font-weight:800;color:var(--ac)}
 .hide{display:none!important}
+.row>.qin{width:64px;flex:none;min-height:46px;padding:6px 4px;text-align:center;font-size:20px;font-weight:800;color:var(--ac)}
+.unit{flex:none;width:34px;font-size:14px;color:var(--mut)}
+.tag.e{background:var(--chip);color:var(--tx)}
+#eanmsg{min-height:20px;margin-top:4px}
 .login{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
 .login .brand{text-align:center;margin-bottom:22px}
 .login .logo{height:210px;width:210px;border-radius:26px;box-shadow:var(--sh);margin-bottom:10px}
@@ -113,7 +117,7 @@ html.lock,html.lock body{overflow:hidden}
 
 <header class="hdr"><div class="in">
   <img class="logo" src="logo-icon.png" alt="La Cave de Piré" onerror="this.remove()">
-  <div class="ttl"><b>La <em>CAVE</em> de Piré</b><span>Gestion du stock</span></div>
+  <div class="ttl"><b>La <em>CAVE</em> de Piré</b><span>Vins &amp; épicerie fine</span></div>
   <button class="hl" id="logout">Déconnexion</button>
 </div></header>
 
@@ -137,7 +141,7 @@ html.lock,html.lock body{overflow:hidden}
   <input type="file" id="photoIn" accept="image/*" capture="environment" class="hide"><div id="hid" class="hide"></div>
   <div class="card" style="margin-top:16px">
     <h2>Pas de code-barres ?</h2>
-    <input id="manual" placeholder="Tape le nom du vin (ex. Cl…)" autocomplete="off" autocapitalize="none">
+    <input id="manual" placeholder="Nom du vin ou du produit (ex. Cl…)" autocomplete="off" autocapitalize="none">
     <div id="manRes"></div>
   </div>
   <div id="pending"></div>
@@ -146,8 +150,9 @@ html.lock,html.lock body{overflow:hidden}
 
 <section id="v-stock" class="hide">
   <div class="seg" id="chips"></div>
+  <h2 id="epiTitle" class="hide">Épicerie fine</h2>
   <input id="q" placeholder="Rechercher un vin (il en reste ? où ?)" autocomplete="off" autocapitalize="none">
-  <div id="addEx" class="card hide" style="margin-top:14px"><label id="exLbl" style="margin-top:0"></label><input id="ex" placeholder="Nom d’un produit déjà créé…" autocomplete="off" autocapitalize="none"><div id="exRes"></div></div>
+  <div id="addEx" class="card hide" style="margin-top:14px"><label id="exLbl" style="margin-top:0"></label><div class="row"><input id="ex" placeholder="Nom d’un produit déjà créé…" autocomplete="off" autocapitalize="none"><input id="exq" class="qin" type="number" inputmode="numeric" min="1" value="1" aria-label="Quantité à ajouter" onfocus="this.select()"></div><div class="mut" id="exHint" style="margin-top:6px">Tape la quantité à droite, puis touche le produit.</div><div id="exRes"></div></div>
   <button class="s" id="addBtn" style="margin:14px 0;width:100%;font-weight:700">+ Nouveau produit</button>
   <div id="list"></div>
 </section>
@@ -155,7 +160,8 @@ html.lock,html.lock body{overflow:hidden}
 
 <nav>
   <button id="t-vente" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.6a2 2 0 0 0 2 1.4h9.6a2 2 0 0 0 2-1.6L22 7H5.2"/></svg>Vente</button>
-  <button id="t-stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>Stock</button>
+  <button id="t-stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>Vins</button>
+  <button id="t-epi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Épicerie</button>
 </nav>
 <div id="scrim" class="hide"></div>
 <div id="form" class="card sheet hide" role="dialog" aria-modal="true"></div>
@@ -168,6 +174,10 @@ let col=null,products={},pending=[],mode="vente",scanner=null,lastCode="",lastT=
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const tot=p=>LOCS.reduce((n,[k])=>n+(+p.stock?.[k]||0),0);
+/* Épicerie fine : rangée en cave, comptée à la pièce (jamais en carton) */
+const isEpi=p=>p?.kind==="epicerie";
+const locOf=k=>k==="epi"?"cave":k;
+let fKind="vin";
 function toast(t){const m=$("msg");m.textContent=t;m.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>m.classList.remove("on"),2200)}
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();setTimeout(()=>{o.stop();c.close()},120)}catch(e){}}
 
@@ -189,8 +199,9 @@ function findP(v,limit){
 function movePill(c){const b=[...c.querySelectorAll("button")],p=c.querySelector(".pill");if(!p)return;p.style.setProperty("--n",b.length);p.style.setProperty("--i",Math.max(0,b.findIndex(x=>x.classList.contains("on"))));requestAnimationFrame(()=>p.classList.add("ready"))}
 function tab(t){const sec=$("v-"+t);if(sec.classList.contains("hide")){sec.style.setProperty("--dx",t==="stock"?"28px":"-28px");sec.classList.remove("fx");void sec.offsetWidth;sec.classList.add("fx")}
 $("v-vente").classList.toggle("hide",t!=="vente");$("v-stock").classList.toggle("hide",t!=="stock");
-$("t-vente").classList.toggle("on",t==="vente");$("t-stock").classList.toggle("on",t==="stock");if(t!=="vente")stopCam();window.scrollTo(0,0)}
-$("t-vente").onclick=()=>tab("vente");$("t-stock").onclick=()=>tab("stock");
+$("t-vente").classList.toggle("on",t==="vente");$("t-stock").classList.toggle("on",t==="stock"&&locF!=="epi");$("t-epi").classList.toggle("on",t==="stock"&&locF==="epi");if(t!=="vente")stopCam();window.scrollTo(0,0)}
+$("t-vente").onclick=()=>tab("vente");$("t-stock").onclick=()=>{if(locF==="epi")setLoc("all");tab("stock")};
+$("t-epi").onclick=()=>{setLoc("epi");tab("stock")};
 
 /* Sélecteurs d'emplacement */
 const opts=LOCS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("");
@@ -216,15 +227,31 @@ async function startCam(){
   if(!window.Html5Qrcode){toast("Scanner indisponible");return}
   $("reader").classList.remove("hide");$("camBtn").textContent="Arrêter le scan";
   try{
-    scanner=new Html5Qrcode("reader");
+    scanner=mkScanner("reader");
     await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:280,height:120}},onCode,()=>{});
   }catch(e){toast("Caméra bloquée : utilise « Scanner avec l’appareil photo »");stopCam()}
 }
-$("photoBtn").onclick=()=>$("photoIn").click();
+/* Lecture : codes-barres des produits (EAN, UPC, Code 128) et QR codes */
+let scanTarget="vente";
+function mkScanner(id){
+  const F=window.Html5QrcodeSupportedFormats,cfg={verbose:false,experimentalFeatures:{useBarCodeDetectorIfSupported:true}};
+  if(F)cfg.formatsToSupport=[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.QR_CODE].filter(v=>v!==undefined);
+  return new Html5Qrcode(id,cfg);
+}
+/* Fiche produit : le code scanné remplit le champ, plus besoin de le taper */
+function scanForForm(){scanTarget="form";$("photoIn").click()}
+function fillEan(code){
+  if(!sheet.open||!$("f_ean")){toast("Code lu : "+code);return}
+  $("f_ean").value=code;sheet.dirty=true;beep();
+  const other=Object.values(products).find(x=>String(x.ean||"").trim()===String(code).trim()&&x.id!==editing);
+  $("eanmsg").textContent=other?"⚠ Ce code est déjà celui de « "+other.name+" »":"Code lu ✔";
+}
+$("photoBtn").onclick=()=>{scanTarget="vente";$("photoIn").click()};
 $("photoIn").onchange=async e=>{
   const f=e.target.files[0];e.target.value="";if(!f)return;
-  try{const h=new Html5Qrcode("hid");const r=await h.scanFile(f,false);try{h.clear()}catch(x){}onCode(r)}
-  catch(x){toast("Code non lu, rapproche-toi et réessaie")}
+  const target=scanTarget;scanTarget="vente";
+  try{const h=mkScanner("hid");const r=await h.scanFile(f,false);try{h.clear()}catch(x){}target==="form"?fillEan(r):onCode(r)}
+  catch(x){toast("Code non lu : prends le code-barres bien à plat et de plus près")}
 };
 async function stopCam(){
   try{if(scanner){await scanner.stop();scanner.clear()}}catch(e){}
@@ -239,12 +266,14 @@ function onCode(code){
 function addPending(id){const it=pending.find(x=>x.id===id);it?it.qty++:pending.push({id,qty:1});lastAdded=id;renderPending();lastAdded=null}
 function renderPending(){
   $("validate").disabled=saving||!pending.length;
-  $("pending").innerHTML=pending.length?`<div class="card">${pending.map((it,i)=>`<div class="item${it.id===lastAdded?" new":""}"><div class="nm">${esc(products[it.id]?.name)}${$("selA").value==="reserve"&&mode!=="vente"?` <span class="mut">· carton de ${+products[it.id]?.perCarton||6}</span>`:""}</div>
-  <button class="s q" onclick="chg(${i},-1)">−</button><span class="n">${it.qty}</span><button class="s q" onclick="chg(${i},1)">+</button></div>`).join("")}</div>`:`<p class="mut" style="text-align:center;margin:16px 0">Rien de scanné pour l’instant.</p>`;
+  $("pending").innerHTML=pending.length?`<div class="card">${pending.map((it,i)=>`<div class="item${it.id===lastAdded?" new":""}"><div class="nm">${esc(products[it.id]?.name)}${isEpi(products[it.id])?` <span class="mut">· épicerie</span>`:$("selA").value==="reserve"&&mode!=="vente"?` <span class="mut">· carton de ${+products[it.id]?.perCarton||6}</span>`:""}</div>
+  <button class="s q" onclick="chg(${i},-1)">−</button><input class="qin" type="number" inputmode="numeric" min="0" value="${it.qty}" aria-label="Quantité" onfocus="this.select()" onchange="setQty(${i},this.value)"><button class="s q" onclick="chg(${i},1)">+</button><span class="unit">${unitOf(products[it.id])}</span></div>`).join("")}</div>`:`<p class="mut" style="text-align:center;margin:16px 0">Rien de scanné pour l’instant.</p>`;
 }
 function chg(i,d){pending[i].qty+=d;if(pending[i].qty<=0)pending.splice(i,1);renderPending()}
+function setQty(i,v){if(!pending[i])return;const n=Math.max(0,parseInt(v)||0);if(!n)pending.splice(i,1);else pending[i].qty=n;renderPending()}
+function unitOf(p){return isEpi(p)?"pc":($("selA").value==="reserve"&&mode!=="vente")?"cart.":"bt"}
 $("manual").oninput=e=>{
-  $("manRes").innerHTML=findP(e.target.value,8).map(p=>`<button class="s res" onclick="addPending('${p.id}');$('manual').value='';$('manRes').innerHTML=''"><b>${esc(p.name)}</b><span class="mut">${tot(p)} en stock</span></button>`).join("")||(e.target.value.trim()?`<p class="mut">Aucun vin trouvé.</p>`:"");
+  $("manRes").innerHTML=findP(e.target.value,8).map(p=>`<button class="s res" onclick="addPending('${p.id}');$('manual').value='';$('manRes').innerHTML=''"><b>${esc(p.name)}</b><span class="mut">${tot(p)} en stock</span></button>`).join("")||(e.target.value.trim()?`<p class="mut">Aucun produit trouvé.</p>`:"");
 };
 $("validate").onclick=async()=>{
   if(saving||!pending.length||!col)return;
@@ -254,6 +283,13 @@ $("validate").onclick=async()=>{
   try{
     for(const it of pending){
       const p=products[it.id];if(!p)continue;const s={...p.stock};
+      if(isEpi(p)){
+        // Épicerie : toujours en cave, à la pièce ; pas de transfert
+        if(mode==="transfert")continue;
+        s.cave=mode==="reception"?(+s.cave||0)+it.qty:Math.max(0,(+s.cave||0)-it.qty);
+        const upd={stock:s};if(mode==="reception")upd.ordered="";
+        await col.doc(p.id).update(upd);continue;
+      }
       const m=(a==="reserve"&&mode!=="vente")?(+p.perCarton||6):1,q=it.qty*m;
       if(mode!=="reception")s[a]=Math.max(0,(+s[a]||0)-q);
       if(mode==="reception")s[a]=(+s[a]||0)+q;
@@ -269,40 +305,63 @@ $("validate").onclick=async()=>{
 /* Stock */
 let locF="all";
 function fmtL(p,k){const q=+p.stock?.[k]||0;if(k!=="reserve")return q;const n=+p.perCarton||6,c=Math.floor(q/n),r=q%n;return c+" carton"+(c>1?"s":"")+(r?" + "+r:"")+" ("+q+" bt)"}
-function setLoc(k){locF=k;renderChips();$("addEx").classList.toggle("hide",k==="all");if(k!=="all")$("exLbl").textContent="Ajouter "+(k==="reserve"?"1 carton":"1 bouteille")+" en "+LN[k]+" (produit existant)";renderList()}
+function setLoc(k){locF=k;const e=k==="epi";
+  $("chips").classList.toggle("hide",e);$("epiTitle").classList.toggle("hide",!e);
+  $("q").placeholder=e?"Rechercher un produit d’épicerie":"Rechercher un vin (il en reste ? où ?)";
+  $("addBtn").textContent=e?"+ Nouveau produit d’épicerie":"+ Nouveau vin";
+  if(!$("v-stock").classList.contains("hide")){$("t-stock").classList.toggle("on",!e);$("t-epi").classList.toggle("on",e)}
+  renderChips();$("addEx").classList.toggle("hide",k==="all");
+  if(k!=="all")$("exLbl").textContent=e?"Ajouter du stock à un produit d’épicerie (en pièces)":"Ajouter en "+LN[k]+" à un vin existant (en "+(k==="reserve"?"cartons":"bouteilles")+")";
+  renderList()}
 function renderChips(){const c=$("chips");if(!c.children.length)c.innerHTML=`<i class="pill"></i>`+[["all","Tout"],...LOCS].map(([k,n])=>`<button data-k="${k}" onclick="setLoc('${k}')">${n}</button>`).join("");
-c.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.k===locF));movePill(c)}
-async function adj(id,d){const p=products[id];if(!p||!col)return;const s={...p.stock};const st=locF==="reserve"?(+p.perCarton||6):1;s[locF]=Math.max(0,(+s[locF]||0)+d*st);try{await col.doc(id).update({stock:s})}catch(e){toast("Erreur")}}
-$("ex").oninput=e=>{$("exRes").innerHTML=findP(e.target.value,8).map(p=>`<button class="s res" onclick="adj('${p.id}',1);toast('+1 en '+LN[locF])"><b>${esc(p.name)}</b><span class="mut">${LN[locF]} : ${+p.stock?.[locF]||0}</span></button>`).join("")};
+c.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.k===locF));if(locF!=="epi")movePill(c)}
+async function adj(id,d){const p=products[id];if(!p||!col)return false;const k=locOf(locF);const s={...p.stock};const st=k==="reserve"?(+p.perCarton||6):1;s[k]=Math.max(0,(+s[k]||0)+d*st);try{await col.doc(id).update({stock:s});return true}catch(e){toast("Erreur");return false}}
+async function addQty(id){
+  const n=Math.max(1,parseInt($("exq").value)||1),p=products[id];
+  if(!await adj(id,n))return;
+  const u=locF==="epi"?"pièce":locF==="reserve"?"carton":"bouteille";
+  toast("+"+n+" "+u+(n>1?"s":"")+" · "+(p?.name||""));
+  $("ex").value="";$("exRes").innerHTML="";$("exq").value=1;
+}
+const fits=p=>locF==="epi"?isEpi(p):!isEpi(p);
+$("ex").oninput=e=>{$("exRes").innerHTML=findP(e.target.value,30).filter(fits).slice(0,8).map(p=>`<button class="s res" onclick="addQty('${p.id}')"><b>${esc(p.name)}</b><span class="mut">${locF==="epi"?"En stock":LN[locF]} : ${+p.stock?.[locOf(locF)]||0}</span></button>`).join("")};
 function renderList(){
   const v=$("q").value.trim();
   const base=v?findP(v,999):Object.values(products).sort((a,b)=>a.name.localeCompare(b.name));
-  const arr=base.filter(p=>locF==="all"||(+p.stock?.[locF]||0)>0);
+  const arr=base.filter(p=>fits(p)&&(locF==="all"||locF==="epi"||(+p.stock?.[locF]||0)>0));
   $("list").innerHTML=arr.length?arr.map(p=>{const t=tot(p);
     const tg=t===0?'<span class="tag b">rupture</span>':t<=(+p.threshold||0)?'<span class="tag w">stock bas</span>':"";
-    return `<div class="card" onclick="openForm('${p.id}')"><span class="name">${esc(p.name)}</span>${tg}<div class="mut">Total : ${t} bouteille${t>1?"s":""}${p.price?` · ${esc(p.price)} €`:""}${p.ordered?` · 📦 ${esc(p.ordered)}`:""}</div>
-    ${locF==="all"?`<div class="loc">${LOCS.map(([k,n])=>`<span>${n} : ${fmtL(p,k)}</span>`).join("")}</div>`:`<div class="row" style="margin-top:10px"><span style="flex:2;font-size:18px">${LN[locF]} : <b>${fmtL(p,locF)}</b></span><button class="s q" onclick="event.stopPropagation();adj('${p.id}',-1)">−</button><button class="s q" onclick="event.stopPropagation();adj('${p.id}',1)">+</button></div>`}</div>`}).join(""):`<p class="mut" style="text-align:center;margin:24px 0">Aucun produit${v?" trouvé":" pour l’instant"}.</p>`;
+    const e=isEpi(p),u=e?"pièce":"bouteille";
+    return `<div class="card" onclick="openForm('${p.id}')"><span class="name">${esc(p.name)}</span>${tg}<div class="mut">${e?"En stock":"Total"} : ${t} ${u}${t>1?"s":""}${p.price?` · ${esc(p.price)} €`:""}${p.ordered?` · 📦 ${esc(p.ordered)}`:""}</div>
+    ${locF==="all"&&!e?`<div class="loc">${LOCS.map(([k,n])=>`<span>${n} : ${fmtL(p,k)}</span>`).join("")}</div>`:`<div class="row" style="margin-top:10px"><span style="flex:2;font-size:18px">${e?"En stock":LN[locF]} : <b>${fmtL(p,locOf(locF))}</b></span><button class="s q" onclick="event.stopPropagation();adj('${p.id}',-1)">−</button><button class="s q" onclick="event.stopPropagation();adj('${p.id}',1)">+</button></div>`}</div>`}).join(""):`<p class="mut" style="text-align:center;margin:24px 0">${locF==="epi"&&!v?"Aucun produit d’épicerie pour l’instant. Touche « + Nouveau produit d’épicerie » pour en créer un.":"Aucun produit"+(v?" trouvé":" pour l’instant")+"."}</p>`;
 }
 $("q").oninput=renderList;
-$("addBtn").onclick=()=>openForm(locF==="all"?{}:{stock:{[locF]:1}});
+$("addBtn").onclick=()=>openForm(locF==="all"?{}:locF==="epi"?{kind:"epicerie",stock:{cave:1}}:{stock:{[locF]:1}});
 function openForm(x){
-  const p=typeof x==="string"?products[x]:x;editing=p.id||null;
+  const p=typeof x==="string"?products[x]:x;editing=p.id||null;fKind=isEpi(p)?"epicerie":"vin";
   const f=$("form");
-  f.innerHTML=`<div class="grab"><i></i><h2>${editing?"Modifier le produit":"Nouveau produit"}</h2></div><label style="margin-top:0">Nom</label><input id="f_name" value="${esc(p.name)}">
-  <label>Code-barres (EAN)</label><input id="f_ean" inputmode="numeric" value="${esc(p.ean)}">
+  f.innerHTML=`<div class="grab"><i></i><h2>${editing?"Modifier le produit":"Nouveau produit"}</h2></div>
+  <div class="seg" id="f_kind" style="margin-bottom:6px"><i class="pill"></i><button type="button" data-k="vin">Vin</button><button type="button" data-k="epicerie">Épicerie fine</button></div>
+  <label style="margin-top:0">Nom</label><input id="f_name" value="${esc(p.name)}">
+  <label>Code-barres (EAN)</label><div class="row"><input id="f_ean" inputmode="numeric" value="${esc(p.ean)}" placeholder="Touche Scanner →"><button type="button" class="s" style="flex:none;font-weight:700" onclick="scanForForm()">📷 Scanner</button></div><div class="mut" id="eanmsg"></div>
   <div class="row"><div><label>Prix (€)</label><input id="f_price" inputmode="decimal" value="${esc(p.price)}"></div>
   <div><label>Alerte à partir de</label><input id="f_thr" inputmode="numeric" value="${p.threshold??3}"></div></div>
-  <div class="row">${LOCS.map(([k,n])=>`<div><label>${n} (bouteilles)</label><input id="f_${k}" inputmode="numeric" value="${+p.stock?.[k]||0}"></div>`).join("")}</div>
-  <label>Bouteilles par carton</label><input id="f_pc" inputmode="numeric" value="${+p.perCarton||6}"><label>Commande en cours (ex. « 12 bouteilles, jeudi »)</label><input id="f_ord" value="${esc(p.ordered)}">
+  <div class="row" id="f_locs">${LOCS.map(([k,n])=>`<div${k!=="cave"?` class="vinonly"`:""}><label id="f_lbl_${k}">${n} (bouteilles)</label><input id="f_${k}" inputmode="numeric" value="${+p.stock?.[k]||0}"></div>`).join("")}</div>
+  <div class="vinonly"><label>Bouteilles par carton</label><input id="f_pc" inputmode="numeric" value="${+p.perCarton||6}"></div><label>Commande en cours (ex. « 12 bouteilles, jeudi »)</label><input id="f_ord" value="${esc(p.ordered)}">
   <div class="row" style="margin-top:16px"><button class="p" onclick="saveForm()">Enregistrer</button><button class="s" onclick="closeForm()">Annuler</button></div>
   ${editing?`<button class="s" style="width:100%;margin-top:10px;color:var(--bad)" onclick="delProd()">Supprimer ce produit</button>`:""}`;
-  showSheet();
+  f.querySelectorAll("#f_kind button").forEach(b=>b.onclick=()=>setKind(b.dataset.k));setKind(fKind);
+  showSheet();movePill($("f_kind"));
 }
+function setKind(k){fKind=k;const e=k==="epicerie";
+  $("form").querySelectorAll("#f_kind button").forEach(b=>b.classList.toggle("on",b.dataset.k===k));movePill($("f_kind"));
+  $("form").querySelectorAll(".vinonly").forEach(el=>el.classList.toggle("hide",e));
+  $("f_lbl_cave").textContent=e?"Quantité en stock (pièces)":"Cave (bouteilles)"}
 async function saveForm(){
   const name=$("f_name").value.trim();if(!name){toast("Le nom est obligatoire");return}
   const ean=$("f_ean").value.trim();
-  const stock={};LOCS.forEach(([k])=>stock[k]=Math.max(0,parseInt($("f_"+k).value)||0));
-  const data={name,ean,price:$("f_price").value.trim(),threshold:parseInt($("f_thr").value)||0,perCarton:parseInt($("f_pc").value)||6,stock,ordered:$("f_ord").value.trim()};
+  const stock={};LOCS.forEach(([k])=>stock[k]=fKind==="epicerie"&&k!=="cave"?0:Math.max(0,parseInt($("f_"+k).value)||0));
+  const data={kind:fKind,name,ean,price:$("f_price").value.trim(),threshold:parseInt($("f_thr").value)||0,perCarton:parseInt($("f_pc").value)||6,stock,ordered:$("f_ord").value.trim()};
   try{
     if(editing)await col.doc(editing).update(data);
     else{const r=col.doc();await r.set(data)}
