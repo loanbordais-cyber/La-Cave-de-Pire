@@ -80,6 +80,23 @@ button.q{width:50px;flex:none;padding:6px;font-size:24px;font-weight:700;line-he
 :root{--sp:cubic-bezier(.2,.9,.3,1)}
 @supports(transition-timing-function:linear(0,1)){:root{--sp:linear(0,0.06,0.186,0.329,0.466,0.584,0.682,0.76,0.821,0.868,0.903,0.929,0.949,0.963,0.973,0.981,0.986,0.99,0.993,0.995,0.997,0.998,0.998,0.999,0.999,1)}}
 #msg.on{opacity:1;transform:translate(-50%,0) scale(1)}
+/* Message d'erreur qui reste affiché */
+.errbox{background:var(--badbg);color:var(--bad);border-radius:14px;padding:12px 14px;font-size:16px;font-weight:600;margin:0 0 14px;display:flex;gap:10px;align-items:flex-start}
+.errbox span{flex:1}
+.errbox button{background:none;border:0;color:inherit;font:inherit;padding:0 6px;min-width:32px}
+/* Historique */
+.day{font-size:15px;font-weight:700;margin:20px 2px 8px}
+.day::first-letter{text-transform:uppercase}
+.day span{font-weight:500;color:var(--mut)}
+.ev-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.ev-head b{flex:1;min-width:0}
+.kind{font-size:13px;font-weight:700;border-radius:8px;padding:3px 9px;background:var(--chip)}
+.kind.vente{background:var(--badbg);color:var(--bad)}
+.kind.reception{color:var(--ok)}
+.ev-items{margin:8px 0 0;padding:0;list-style:none;font-size:16px}
+.ev-items li{display:flex;gap:10px;padding:3px 0}
+.ev-items .n{flex:none;font-weight:700;min-width:3.4em}
+.miss{color:var(--bad)}
 /* Retour immédiat au toucher */
 button{touch-action:manipulation}
 button.p,button.s,.alert,#v-stock #list .card{transition:transform .34s var(--sp),background .25s ease,opacity .2s ease}
@@ -106,7 +123,7 @@ html.lock,html.lock body{overflow:hidden}
 </head>
 <body>
 <div id="login" class="login hide">
-  <div class="brand"><img class="logo" src="logo.png" alt="La Cave de Piré" onerror="this.remove();this.parentNode.classList.add('nologo')"><div class="fb"><b>Cave de Piré</b></div><span>Gestion du stock</span></div>
+  <div class="brand"><img class="logo" src="logo.png" alt="La Cave de Piré" onerror="this.parentNode.classList.add('nologo');this.remove()"><div class="fb"><b>Cave de Piré</b></div><span>Gestion du stock</span></div>
   <div class="card">
     <label style="margin-top:0">E-mail</label><input id="lg_mail" type="email" autocomplete="username" autocapitalize="none">
     <label>Mot de passe</label><input id="lg_pw" type="password" autocomplete="current-password">
@@ -145,6 +162,7 @@ html.lock,html.lock body{overflow:hidden}
     <div id="manRes"></div>
   </div>
   <div id="pending"></div>
+  <div id="saveErr"></div>
   <button class="p" id="validate">Valider</button>
 </section>
 
@@ -156,12 +174,19 @@ html.lock,html.lock body{overflow:hidden}
   <button class="s" id="addBtn" style="margin:14px 0;width:100%;font-weight:700">+ Nouveau produit</button>
   <div id="list"></div>
 </section>
+
+<section id="v-hist" class="hide">
+  <div class="seg" id="hchips"></div>
+  <input id="hq" placeholder="Chercher un produit dans l’historique" aria-label="Chercher dans l’historique" autocomplete="off" autocapitalize="none">
+  <div id="hlist"></div>
+</section>
 </main>
 
 <nav>
   <button id="t-vente" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.6a2 2 0 0 0 2 1.4h9.6a2 2 0 0 0 2-1.6L22 7H5.2"/></svg>Vente</button>
   <button id="t-stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>Vins</button>
   <button id="t-epi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Épicerie</button>
+  <button id="t-hist"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Historique</button>
 </nav>
 <div id="scrim" class="hide"></div>
 <div id="form" class="card sheet hide" role="dialog" aria-modal="true"></div>
@@ -170,15 +195,16 @@ html.lock,html.lock body{overflow:hidden}
 <script>
 const LOCS=[["cave","Cave"],["reserve","Réserve"],["soussol","Sous-sol"]];
 const LN=Object.fromEntries(LOCS);
-let col=null,products={},pending=[],mode="vente",scanner=null,lastCode="",lastT=0,editing=null,saving=false,lastAdded=null;
+let col=null,products={},pending=[],mode="vente",scanner=null,lastCode="",lastT=0,editing=null,saving=false,lastAdded=null,hist=[],saisieId=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const tot=p=>LOCS.reduce((n,[k])=>n+(+p.stock?.[k]||0),0);
 /* Épicerie fine : rangée en cave, comptée à la pièce (jamais en carton) */
 const isEpi=p=>p?.kind==="epicerie";
 const locOf=k=>k==="epi"?"cave":k;
-let fKind="vin";
+let fKind="vin",fStock={};
 function toast(t){const m=$("msg");m.textContent=t;m.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>m.classList.remove("on"),2200)}
+function showErr(t){$("saveErr").innerHTML=t?`<div class="errbox" role="alert"><span>${esc(t)}</span><button onclick="showErr('')" aria-label="Fermer">✕</button></div>`:"";if(t)$("saveErr").scrollIntoView({block:"center",behavior:noMotion()?"auto":"smooth"})}
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();setTimeout(()=>{o.stop();c.close()},120)}catch(e){}}
 
 /* Recherche : ignore majuscules et accents, classe d'abord les noms qui commencent par ce que tu tapes */
@@ -197,11 +223,11 @@ function findP(v,limit){
 
 /* Navigation */
 function movePill(c){const b=[...c.querySelectorAll("button")],p=c.querySelector(".pill");if(!p)return;p.style.setProperty("--n",b.length);p.style.setProperty("--i",Math.max(0,b.findIndex(x=>x.classList.contains("on"))));requestAnimationFrame(()=>p.classList.add("ready"))}
-function tab(t){const sec=$("v-"+t);if(sec.classList.contains("hide")){sec.style.setProperty("--dx",t==="stock"?"28px":"-28px");sec.classList.remove("fx");void sec.offsetWidth;sec.classList.add("fx")}
-$("v-vente").classList.toggle("hide",t!=="vente");$("v-stock").classList.toggle("hide",t!=="stock");
+function tab(t){const sec=$("v-"+t);if(sec.classList.contains("hide")){sec.style.setProperty("--dx",t==="vente"?"-28px":"28px");sec.classList.remove("fx");void sec.offsetWidth;sec.classList.add("fx")}
+$("v-vente").classList.toggle("hide",t!=="vente");$("v-stock").classList.toggle("hide",t!=="stock");$("v-hist").classList.toggle("hide",t!=="hist");$("t-hist").classList.toggle("on",t==="hist");
 $("t-vente").classList.toggle("on",t==="vente");$("t-stock").classList.toggle("on",t==="stock"&&locF!=="epi");$("t-epi").classList.toggle("on",t==="stock"&&locF==="epi");if(t!=="vente")stopCam();window.scrollTo(0,0)}
 $("t-vente").onclick=()=>tab("vente");$("t-stock").onclick=()=>{if(locF==="epi")setLoc("all");tab("stock")};
-$("t-epi").onclick=()=>{setLoc("epi");tab("stock")};
+$("t-epi").onclick=()=>{setLoc("epi");tab("stock")};$("t-hist").onclick=()=>{tab("hist");renderHist()};
 
 /* Sélecteurs d'emplacement */
 const opts=LOCS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("");
@@ -211,7 +237,7 @@ $("lblA").textContent=m==="vente"?"Retirer de":m==="reception"?"Ajouter dans":"D
 $("boxB").classList.toggle("hide",m!=="transfert");
 if(m==="transfert"){$("selA").value="reserve";$("selB").value="cave"}else $("selA").value="cave";
 $("validate").textContent=m==="vente"?"Valider les ventes":m==="reception"?"Valider la réception":"Valider le transfert"}
-document.querySelectorAll("#modes button").forEach(b=>b.onclick=()=>{setMode(b.dataset.m);renderPending()});
+document.querySelectorAll("#modes button").forEach(b=>b.onclick=()=>{showErr("");setMode(b.dataset.m);renderPending()});
 
 /* Alertes */
 function renderAlert(){
@@ -258,48 +284,47 @@ async function stopCam(){
   scanner=null;$("reader").classList.add("hide");$("camBtn").textContent="Activer le scan"}
 $("camBtn").onclick=()=>scanner?stopCam():startCam();
 function onCode(code){
-  const now=Date.now();if(code===lastCode&&now-lastT<1500)return;lastCode=code;lastT=now;
+  const now=Date.now();/* Tant que le même code reste devant la caméra, il ne compte qu'une fois */
+  if(code===lastCode&&now-lastT<1500){lastT=now;return}lastCode=code;lastT=now;
   const p=Object.values(products).find(x=>String(x.ean||"").trim()===String(code).trim());
   if(p){addPending(p.id);beep()}
   else{beep();toast("Code inconnu : "+code);stopCam();tab("stock");openForm({ean:code})}
 }
-function addPending(id){const it=pending.find(x=>x.id===id);it?it.qty++:pending.push({id,qty:1});lastAdded=id;renderPending();lastAdded=null}
+function addPending(id){if(saving)return;showErr("");const it=pending.find(x=>x.id===id);it?it.qty++:pending.push({id,qty:1});lastAdded=id;renderPending();lastAdded=null}
 function renderPending(){
   $("validate").disabled=saving||!pending.length;
   $("pending").innerHTML=pending.length?`<div class="card">${pending.map((it,i)=>`<div class="item${it.id===lastAdded?" new":""}"><div class="nm">${esc(products[it.id]?.name)}${isEpi(products[it.id])?` <span class="mut">· épicerie</span>`:$("selA").value==="reserve"&&mode!=="vente"?` <span class="mut">· carton de ${+products[it.id]?.perCarton||6}</span>`:""}</div>
   <button class="s q" onclick="chg(${i},-1)">−</button><input class="qin" type="number" inputmode="numeric" min="0" value="${it.qty}" aria-label="Quantité" onfocus="this.select()" onchange="setQty(${i},this.value)"><button class="s q" onclick="chg(${i},1)">+</button><span class="unit">${unitOf(products[it.id])}</span></div>`).join("")}</div>`:`<p class="mut" style="text-align:center;margin:16px 0">Rien de scanné pour l’instant.</p>`;
 }
-function chg(i,d){pending[i].qty+=d;if(pending[i].qty<=0)pending.splice(i,1);renderPending()}
-function setQty(i,v){if(!pending[i])return;const n=Math.max(0,parseInt(v)||0);if(!n)pending.splice(i,1);else pending[i].qty=n;renderPending()}
+function chg(i,d){if(saving||!pending[i])return;pending[i].qty+=d;if(pending[i].qty<=0)pending.splice(i,1);renderPending()}
+function setQty(i,v){if(saving||!pending[i])return;const n=Math.max(0,parseInt(v)||0);if(!n)pending.splice(i,1);else pending[i].qty=n;renderPending()}
 function unitOf(p){return isEpi(p)?"pc":($("selA").value==="reserve"&&mode!=="vente")?"cart.":"bt"}
 $("manual").oninput=e=>{
   $("manRes").innerHTML=findP(e.target.value,8).map(p=>`<button class="s res" onclick="addPending('${p.id}');$('manual').value='';$('manRes').innerHTML=''"><b>${esc(p.name)}</b><span class="mut">${tot(p)} en stock</span></button>`).join("")||(e.target.value.trim()?`<p class="mut">Aucun produit trouvé.</p>`:"");
 };
+/* Validation : le calcul se fait dans la base, en un seul bloc (tout passe, ou rien).
+   saisieId reste le même tant que la saisie n'est pas confirmée : la renvoyer après une coupure ne compte pas deux fois. */
 $("validate").onclick=async()=>{
   if(saving||!pending.length||!col)return;
-  const a=$("selA").value,b=$("selB").value;
-  if(mode==="transfert"&&a===b){toast("Choisis deux lieux différents");return}
-  saving=true;renderPending();
+  const m=mode,a=$("selA").value,b=$("selB").value;
+  if(m==="transfert"&&a===b){showErr("Choisis deux lieux différents.");return}
+  if(m==="transfert"){const e=pending.map(i=>products[i.id]).filter(isEpi);
+    if(e.length){showErr("L’épicerie reste en cave, elle ne se transfère pas. Retire de la liste : "+e.map(p=>p.name).join(", ")+".");return}}
+  saving=true;showErr("");renderPending();
+  saisieId=saisieId||newId();
   try{
-    for(const it of pending){
-      const p=products[it.id];if(!p)continue;const s={...p.stock};
-      if(isEpi(p)){
-        // Épicerie : toujours en cave, à la pièce ; pas de transfert
-        if(mode==="transfert")continue;
-        s.cave=mode==="reception"?(+s.cave||0)+it.qty:Math.max(0,(+s.cave||0)-it.qty);
-        const upd={stock:s};if(mode==="reception")upd.ordered="";
-        await col.doc(p.id).update(upd);continue;
-      }
-      const m=(a==="reserve"&&mode!=="vente")?(+p.perCarton||6):1,q=it.qty*m;
-      if(mode!=="reception")s[a]=Math.max(0,(+s[a]||0)-q);
-      if(mode==="reception")s[a]=(+s[a]||0)+q;
-      if(mode==="transfert")s[b]=(+s[b]||0)+q;
-      const upd={stock:s};if(mode==="reception")upd.ordered="";
-      await col.doc(p.id).update(upd);
-    }
-    pending=[];renderPending();toast("Enregistré ✔");
-  }catch(e){toast("Erreur d’enregistrement")}
+    const res=await rpc("valider_saisie",{p_id:saisieId,p_type:m,p_from:a,p_to:m==="transfert"?b:null,p_items:pending.map(i=>({id:i.id,qty:i.qty}))});
+    saisieId=null;pending=[];
+    if(res.deja)showErr("Ta première tentative était bien passée : elle n’a pas été comptée deux fois. Si tu avais changé la liste depuis, vérifie dans l’historique.");
+    else if(m==="vente"){
+      let extra=0,miss=0;
+      res.items.forEach(i=>Object.entries(i.took||{}).forEach(([k,v])=>{if(k==="manque")miss+=v;else if(k!==a&&i.kind!=="epicerie")extra+=v}));
+      toast("Vente enregistrée ✔"+(extra?` · ${extra} prise${extra>1?"s":""} dans un autre lieu`:""));
+      if(miss)showErr(`Vente enregistrée, mais ${miss} article${miss>1?"s":""} vendu${miss>1?"s":""} n’étai${miss>1?"ent":"t"} pas dans le stock. Vérifie les quantités.`);
+    }else toast("Enregistré ✔");
+  }catch(e){showErr(errTxt(e))}
   finally{saving=false;renderPending()}
+  refresh();
 };
 
 /* Stock */
@@ -315,7 +340,8 @@ function setLoc(k){locF=k;const e=k==="epi";
   renderList()}
 function renderChips(){const c=$("chips");if(!c.children.length)c.innerHTML=`<i class="pill"></i>`+[["all","Tout"],...LOCS].map(([k,n])=>`<button data-k="${k}" onclick="setLoc('${k}')">${n}</button>`).join("");
 c.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.k===locF));if(locF!=="epi")movePill(c)}
-async function adj(id,d){const p=products[id];if(!p||!col)return false;const k=locOf(locF);const s={...p.stock};const st=k==="reserve"?(+p.perCarton||6):1;s[k]=Math.max(0,(+s[k]||0)+d*st);try{await col.doc(id).update({stock:s});return true}catch(e){toast("Erreur");return false}}
+async function adj(id,d){const p=products[id];if(!p||!col)return false;const k=locOf(locF),st=k==="reserve"?(+p.perCarton||6):1;
+  try{await rpc("ajuster_stock",{p_id:id,p_loc:k,p_delta:d*st});await refresh();return true}catch(e){toast(errTxt(e));return false}}
 async function addQty(id){
   const n=Math.max(1,parseInt($("exq").value)||1),p=products[id];
   if(!await adj(id,n))return;
@@ -338,7 +364,7 @@ function renderList(){
 $("q").oninput=renderList;
 $("addBtn").onclick=()=>openForm(locF==="all"?{}:locF==="epi"?{kind:"epicerie",stock:{cave:1}}:{stock:{[locF]:1}});
 function openForm(x){
-  const p=typeof x==="string"?products[x]:x;editing=p.id||null;fKind=isEpi(p)?"epicerie":"vin";
+  const p=typeof x==="string"?products[x]:x;editing=p.id||null;fKind=isEpi(p)?"epicerie":"vin";fStock=Object.fromEntries(LOCS.map(([k])=>[k,+p.stock?.[k]||0]));
   const f=$("form");
   f.innerHTML=`<div class="grab"><i></i><h2>${editing?"Modifier le produit":"Nouveau produit"}</h2></div>
   <div class="seg" id="f_kind" style="margin-bottom:6px"><i class="pill"></i><button type="button" data-k="vin">Vin</button><button type="button" data-k="epicerie">Épicerie fine</button></div>
@@ -363,12 +389,47 @@ async function saveForm(){
   const stock={};LOCS.forEach(([k])=>stock[k]=fKind==="epicerie"&&k!=="cave"?0:Math.max(0,parseInt($("f_"+k).value)||0));
   const data={kind:fKind,name,ean,price:$("f_price").value.trim(),threshold:parseInt($("f_thr").value)||0,perCarton:parseInt($("f_pc").value)||6,stock,ordered:$("f_ord").value.trim()};
   try{
-    if(editing)await col.doc(editing).update(data);
+    if(editing){
+      // Seuls les lieux modifiés dans la fiche sont envoyés, pour ne pas écraser une vente faite entre-temps
+      const {stock:_,...infos}=data,chgd=Object.fromEntries(Object.entries(stock).filter(([k,v])=>v!==fStock[k]));
+      await rpc("modifier_produit",{p_id:editing,p_data:infos,p_stock:chgd});await refresh();
+    }
     else{const r=col.doc();await r.set(data)}
     closeForm();toast("Produit enregistré ✔");
-  }catch(e){toast("Erreur d’enregistrement")}
+  }catch(e){toast(errTxt(e))}
 }
-async function delProd(){if(editing&&confirm("Supprimer ce produit ?")){try{await col.doc(editing).delete();closeForm()}catch(e){toast("Erreur")}}}
+async function delProd(){if(editing&&confirm("Supprimer ce produit ?")){try{await col.doc(editing).delete();closeForm()}catch(e){toast(errTxt(e))}}}
+
+/* Historique : une carte par validation (un client = une carte) */
+let hF="all";
+const KIND={vente:"Vente",reception:"Réception",transfert:"Transfert"};
+const cnt=(n,s,p)=>n+" "+(n>1?p:s);
+function setHF(k){hF=k;renderHChips();renderHist()}
+function renderHChips(){const c=$("hchips");if(!c.children.length)c.innerHTML=`<i class="pill"></i>`+[["all","Tout"],["vente","Ventes"],["reception","Récept."],["transfert","Transf."]].map(([k,n])=>`<button data-k="${k}" onclick="setHF('${k}')">${n}</button>`).join("");
+  c.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.k===hF));movePill(c)}
+$("hq").oninput=()=>renderHist();
+function evSum(evs){let b=0,pc=0;evs.forEach(e=>e.items.forEach(i=>i.kind==="epicerie"?pc+=i.qty:b+=i.bottles));
+  return [b?cnt(b,"bouteille","bouteilles"):"",pc?cnt(pc,"article d’épicerie","articles d’épicerie"):""].filter(Boolean).join(" + ")}
+function evWhere(e){const wine=e.items.some(i=>i.kind!=="epicerie"),n=k=>(LN[k]||k).toLowerCase();
+  if(e.type==="transfert")return `${LN[e.from_loc]} → ${n(e.to_loc)}`;
+  return (e.type==="vente"?"Depuis : ":"Dans : ")+(wine?n(e.from_loc):"cave")}
+function evTook(i,e){const t=i.took;if(!t)return"";
+  const parts=Object.entries(t).filter(([k])=>k!=="manque");let s="";
+  if(i.kind!=="epicerie"&&(parts.length>1||parts.length===1&&parts[0][0]!==e.from_loc))s=` <span class="mut">(${parts.map(([k,v])=>v+" "+(LN[k]||k).toLowerCase()).join(" + ")})</span>`;
+  if(t.manque)s+=` <span class="miss">· ${t.manque} absent${t.manque>1?"s":""} du stock</span>`;
+  return s}
+function renderHist(){
+  const v=nrm($("hq").value).trim();
+  const arr=hist.filter(e=>(hF==="all"||e.type===hF)&&(!v||e.items.some(i=>nrm(i.name).includes(v))));
+  if(!arr.length){$("hlist").innerHTML=`<p class="mut" style="text-align:center;margin:24px 0">${hist.length?"Rien ne correspond.":"Chaque vente, réception ou transfert validé apparaîtra ici."}</p>`;return}
+  const dF=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long"}),tF=new Intl.DateTimeFormat("fr-FR",{hour:"2-digit",minute:"2-digit"});
+  const y=new Date();y.setDate(y.getDate()-1);const today=new Date().toDateString(),yest=y.toDateString();
+  const days=new Map();arr.forEach(e=>{const k=new Date(e.at).toDateString();days.has(k)?days.get(k).push(e):days.set(k,[e])});
+  $("hlist").innerHTML=[...days].map(([k,l])=>{const s=l.filter(e=>e.type==="vente");
+    return `<div class="day">${k===today?"Aujourd’hui":k===yest?"Hier":dF.format(new Date(l[0].at))}${s.length?` <span>· ${cnt(s.length,"vente","ventes")}, ${evSum(s)}</span>`:""}</div>`+l.map(e=>`<div class="card"><div class="ev-head"><span class="kind ${e.type}">${KIND[e.type]}</span><b>${evSum([e])}</b><span class="mut">${tF.format(new Date(e.at))}</span></div>
+    <div class="mut" style="margin-top:4px">${evWhere(e)}</div>
+    <ul class="ev-items">${e.items.map(i=>`<li><span class="n">${i.kind==="epicerie"?i.qty+" pc":i.bottles+" bt"}</span><span>${esc(i.name)}${i.per>1?` <span class="mut">(${cnt(i.qty,"carton","cartons")})</span>`:""}${evTook(i,e)}</span></li>`).join("")}</ul></div>`).join("")}).join("");
+}
 
 /* Feuille : ressort amorti, toujours repris depuis la position à l'écran */
 const sheet={y:0,h:1,raf:0,open:false,dirty:false};
@@ -407,25 +468,41 @@ document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("#va
 const SUPABASE_URL="https://adzxwevdqhlwjnhsncqg.supabase.co";
 const SUPABASE_KEY="sb_publishable_tAMiMt39pHSPwhL3EXyheA_e74UOrjp";
 let sb=null;
+let loadN=0,histN=0,chan=null;
 async function load(){
-  const {data,error}=await sb.from("products").select("*");
+  const n=++loadN,{data,error}=await sb.from("products").select("*");
+  if(n!==loadN)return; // une lecture plus récente est partie : celle-ci est périmée
   if(error){$("off").classList.remove("hide");return}
   $("off").classList.add("hide");products={};data.forEach(d=>{products[d.id]=d});
   renderAlert();renderList();renderPending();
 }
+async function loadHist(){
+  const n=++histN,{data,error}=await sb.from("history").select("*").order("at",{ascending:false}).limit(300);
+  if(n!==histN||error)return;
+  hist=data;renderHist();
+}
+const refresh=()=>Promise.all([load(),loadHist()]).catch(()=>{});
+async function rpc(name,args){const {data,error}=await sb.rpc(name,args);if(error)throw error;return data}
+function newId(){return crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16))}
+/* P0001 = message écrit par nos fonctions dans la base, déjà lisible */
+function errTxt(e){
+  if(e?.code==="P0001")return e.message+".";
+  if(e?.code==="42501"||e?.code==="PGRST301"||e?.code==="PGRST303")return "Rien n’a été enregistré : tu n’es plus connecté. Reconnecte-toi puis réessaie.";
+  return "Pas de confirmation de la base. Vérifie internet puis réessaie.";
+}
 function makeCol(){
   const T=()=>sb.from("products");
-  const ok=async r=>{if(r.error)throw r.error;await load()};
+  const ok=async r=>{if(r.error)throw r.error;if(!r.data?.length)throw{code:"P0001",message:"Produit introuvable, rien n’a été modifié"};await refresh()};
   return{doc:id=>({
-    update:async d=>ok(await T().update(d).eq("id",id)),
-    delete:async()=>ok(await T().delete().eq("id",id)),
-    set:async d=>ok(await T().insert(d))
+    delete:async()=>ok(await T().delete().eq("id",id).select("id")),
+    set:async d=>ok(await T().insert(d).select("id"))
   })};
 }
 async function start(){
   $("login").classList.add("hide");
-  col=makeCol();await load();
-  sb.channel("products").on("postgres_changes",{event:"*",schema:"public",table:"products"},load).subscribe();
+  col=makeCol();await refresh();
+  if(!chan)chan=sb.channel("stock").on("postgres_changes",{event:"*",schema:"public",table:"products"},load)
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"history"},loadHist).subscribe();
 }
 $("lg_btn").onclick=async()=>{
   $("lg_err").textContent="";
@@ -435,9 +512,10 @@ $("lg_btn").onclick=async()=>{
 $("lg_pw").onkeydown=e=>{if(e.key==="Enter")$("lg_btn").click()};
 $("logout").onclick=async()=>{await sb.auth.signOut();location.reload()};
 (async()=>{
-  setMode("vente");renderPending();renderChips();renderList();
+  setMode("vente");renderPending();renderChips();renderHChips();renderList();renderHist();
   try{
     sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+    sb.auth.onAuthStateChange(ev=>{if(ev==="SIGNED_OUT")$("login").classList.remove("hide")});
     const {data}=await sb.auth.getSession();
     if(data.session)start();else $("login").classList.remove("hide");
   }catch(e){$("off").classList.remove("hide")}
